@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Parachutes — Prototype</title>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;700&display=swap');
+
+:root{
+  --theme-bg: #000000;
+  --theme-text: #e5b527;
+  --theme-bg-rgb: 0,0,0; /* for layered blur */
+  --theme-text-rgb: 229, 181, 39; /* default fallback */
+  --nav-overlay: rgba(0,0,0,0.15); /* lighter overlay than before */
+  --fade-duration: 600ms;
+  --footer-height: 140px;
+}
+
+/* base */
+html,body{
+  margin:0;
+  padding:0;
+  min-height:100%;
+  font-family:"Times New Roman", serif;
+  text-transform: uppercase;
+  background: var(--theme-bg);
+  color: var(--theme-text);
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+  overflow-x: hidden;
+}
+
+/* fade overlay */
+#overlay {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--fade-duration) ease;
+  z-index: 99999;
+}
+#overlay.visible { opacity: 1; pointer-events: auto; }
+
+/* top nav with dark overlay + blurred background */
+.top-nav {
+  position: fixed;
+  top:0; left:0;
+  width:100%;
+  height:72px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:
+    linear-gradient(rgba(0,0,0,0.15), rgba(0,0,0,0.15)), /* lighter overlay like footer */
+    rgba(var(--theme-bg-rgb), 0.6); /* blurred background peeking through */
+  backdrop-filter: blur(4px);
+  z-index:2000;
+}
+
+/* container for nav (desktop) */
+.nav-left {
+  display:flex;
+  width:100%;
+  max-width:1200px;
+  margin:0 auto;
+  justify-content: space-between;
+  align-items:center;
+  gap:0;
+  padding: 0 120px;
+  box-sizing: border-box;
+}
+body.mobile-mode .nav-left { padding: 0 16px; }
+
+/* desktop nav buttons */
+.nav-buttons { display:flex; width:100%; gap:40px; justify-content:space-between; align-items:center; }
+
+.nav-btn {
+  background: transparent;
+  border:0;
+  padding:8px 6px;
+  cursor:pointer;
+  font-family:"Poppins", sans-serif;
+  text-transform:uppercase;
+  font-weight:400;
+  font-size:clamp(16px,2vw,20px);
+  color: var(--theme-text);
+  opacity:0.95;
+  outline:none;
+  border-bottom: 4px solid transparent;
+  transition: transform 180ms ease, text-shadow 180ms ease, opacity 180ms ease, border-bottom 180ms ease, font-weight 180ms ease;
+}
+
+/* DESKTOP NAV BUTTON GLOW */
+.nav-btn:hover,
+.nav-btn:focus {
+  transform: scale(1.08);
+  text-shadow: 0 0 16px rgba(var(--theme-text-rgb), 0.9);
+}
+.nav-btn.active { font-weight:700; border-bottom:4px solid var(--theme-text); }
+
+/* MOBILE TOGGLE */
+.mobile-toggle {
+  display:none;
+  align-items:center;
+  gap:12px;
+  margin-left: 16px;
+  cursor:pointer;
+  user-select:none;
+  transform: translateZ(0);
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+.mobile-toggle .label {
+  font-family:"Poppins", sans-serif;
+  text-transform:uppercase;
+  font-weight:700;
+  letter-spacing:0.04em;
+  color: var(--theme-text);
+  font-size:clamp(16px,2.5vw,20px);
+}
+
+/* MOBILE TOGGLE HOVER & FOCUS */
+.mobile-toggle:hover,
+.mobile-toggle:focus {
+  transform: scale(1.08);
+  text-shadow: 0 0 14px rgba(var(--theme-text-rgb), 0.7);
+  outline: none;
+}
+
+/* hamburger bars */
+.hamburger { width:32px; height:26px; display:inline-block; position:relative; }
+.hamburger .bar { position:absolute; left:0; right:0; height:4px; background: var(--theme-text); border-radius:4px; transition: transform 220ms cubic-bezier(.2,.9,.3,1), opacity 160ms ease, top 220ms cubic-bezier(.2,.9,.3,1); transform-origin:center; }
+.hamburger .bar.top { top:0; }
+.hamburger .bar.mid { top:11px; }
+.hamburger .bar.bot { top:22px; }
+.mobile-toggle.open .bar.top { top:11px; transform: rotate(45deg); }
+.mobile-toggle.open .bar.mid { opacity:0; transform: scaleX(0.2); }
+.mobile-toggle.open .bar.bot { top:11px; transform: rotate(-45deg); }
+
+/* full-screen mobile menu */
+.mobile-menu {
+  position: fixed;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  transform: translateY(-100%);
+  transition: transform 360ms cubic-bezier(.22,.9,.35,1), opacity 0.3s ease;
+  opacity: 0; /* start hidden */
+  z-index:1600;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:auto;
+  -webkit-overflow-scrolling:touch;
+  padding:40px 20px;
+  box-sizing:border-box;
+}
+.mobile-menu.open {
+  transform: translateY(0%);
+  opacity: 1;
+}
+.mobile-menu .menu-inner { width:100%; max-width:720px; display:flex; flex-direction:column; gap:20px; align-items:center; justify-content:center; text-align:center; }
+
+/* MOBILE MENU BUTTONS (softened glow) */
+.mobile-menu .menu-item {
+  font-family:"Poppins", sans-serif;
+  font-size:clamp(18px,4vw,36px);
+  color: var(--theme-text);
+  text-transform:uppercase;
+  font-weight:700;
+  letter-spacing:0.02em;
+  padding:14px 18px;
+  width:100%;
+  box-sizing:border-box;
+  background: transparent;
+  border: none;
+  cursor:pointer;
+  transition: transform 160ms ease, text-shadow 160ms ease;
+}
+
+.mobile-menu .menu-item:hover,
+.mobile-menu .menu-item:focus {
+  transform: translateY(-4px);
+  text-shadow: 0 0 14px rgba(var(--theme-text-rgb), 0.7);
+  outline:none;
+}
+
+.mobile-menu .close-area { display:none !important; }
+body.menu-open { overflow: hidden; }
+
+  
+  
+  
+  body:not(.menu-open) .mobile-menu {
+  pointer-events: none;    /* prevents interaction */
+  transform: translateY(-100%);  /* fully offscreen */
+  opacity: 0;
+}
+
+  
+  
+  
+  
+/* pages */
+.page {
+  position: relative;
+  top:72px;
+  min-height:calc(100vh - 72px - var(--footer-height));
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:28px;
+  box-sizing: border-box;
+  font-size:clamp(28px, 5.5vw, 56px);
+  text-align:center;
+  flex-direction: column;
+}
+.page.hidden { opacity:0; }
+.page:not(.active) { display:none; }
+
+/* hero & globe */
+.hero { width:100%; padding:20px 0 160px 0; display:flex; justify-content:center; position:relative; flex-direction:column; align-items:center; }
+.ratio-box { width: min(95vw,1200px); position: relative; aspect-ratio: 2/1; overflow: visible; }
+.ratio-inner { position:absolute; inset:0; }
+  .globe { width: calc(100% * 1.3); height: calc(100% * 1.3); object-fit:contain; position:absolute; top:48%; left:50%; transform:translate(-50%,-50%); filter: drop-shadow(0 0 40px rgba(0,0,0,0.75)); transition: transform 1s ease-in-out; z-index:10; }
+.globe-hitbox { position:absolute; top:48%; left:50%; width:55%; height:55%; transform:translate(-50%,-50%); border-radius:50%; z-index:40; pointer-events:auto; }
+.globe-hitbox:hover + .globe { transform: translate(-50%,-50%) scale(1.1); }
+  
+  
+  .globe-glow {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  width: calc(100% * 1.3);
+  height: calc(100% * 1.3);
+  transform: translate(-50%, -50%);
+  object-fit: contain;
+
+  opacity: 1;
+  z-index: 11;
+
+  pointer-events: none;
+    
+  animation: glowBreath 3s ease-in-out infinite;
+}
+
+  
+  
+
+  
+  
+  
+
+.globe-hitbox:hover ~ .globe {
+  transform: translate(-50%, -50%) scale(1.07);
+}
+
+
+  
+  
+
+/* titles remain untouched */
+.title, .subtitle1, .subtitle2 { position:absolute; left:50%; transform:translate(-50%,-50%); text-align:center; font-family: "Times New Roman", serif; z-index:30; }
+.title { top:40%; font-size: calc(clamp(40px, 10vw, 150px) * 0.93); color:#f2bf29; text-shadow:0 0 15px black; white-space:nowrap; }
+.subtitle1 { top:53%; font-size: calc(clamp(20px, 5vw, 60px) * 0.61); color:black; text-shadow:0 0 10px #deaf26; }
+.subtitle2 { top:60%; font-size: calc(clamp(20px, 5vw, 60px) * 1.13); color:black; text-shadow:0 0 10px #deaf26; }
+
+/* homepage action buttons - scalable version */
+.button-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: clamp(12px, 2vw, 20px); /* responsive gap */
+  margin-top: 20px;
+  padding: 0 16px; /* safe padding so buttons never touch edges */
+  z-index: 50;
+  box-sizing: border-box;
+}
+  
+  
+
+
+
+/* footer with lighter overlay */
+.footer {
+  position: relative;
+  width: 100%;
+  height: var(--footer-height);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background:
+    linear-gradient(rgba(0,0,0,0.15), rgba(0,0,0,0.15)),
+    rgba(var(--theme-bg-rgb), 0.6);
+  backdrop-filter: blur(4px);
+  padding-top: 10px;
+  padding-bottom: 20px;
+  gap: 10px;
+  flex-shrink: 0;
+  overflow: visible;
+  z-index: 1500;
+}
+
+/* footer socials remain unchanged */
+.footer-socials { display:flex; justify-content:center; gap:10px; overflow: visible; }
+.footer-icon { width:50px; height:50px; fill: var(--theme-text); transition: all 0.3s ease; }
+.footer-socials a:hover .footer-icon { transform: scale(1.2); filter: drop-shadow(0 0 20px rgba(var(--theme-text-rgb), 0.7)); }
+.footer-text { font-family:"Poppins", sans-serif; font-size:1em; color: var(--theme-text); text-transform:none; text-shadow:none; }
+
+/* mobile responsiveness */
+@media (max-width:720px){
+  .top-nav { padding: 10px 0; height: 64px; }
+  .nav-left { padding: 0 16px !important; justify-content: space-between; }
+  .mobile-toggle { display: flex; position: relative; top: 0; right: 0; margin-top: 4px; margin-right: 4px; transition: margin 0.2s ease, transform 0.2s ease; }
+}
+
+body.mobile-mode .mobile-toggle { display:flex; }
+body.mobile-mode .nav-buttons { display:none; }
+.mobile-toggle { transition: transform 180ms ease, text-shadow 180ms ease; }
+
+.top-nav, .footer {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  clip-path: inset(0 0 0 0 round 0);
+  padding-right: 0.5px;
+}
+  
+  
+  /* Shows page buttons (Buy Now / links) */
+#sheetData .show-btn {
+  font-family: "Times New Roman", serif;
+  font-size: clamp(0.9rem, 1.8vw, 1.2rem);
+  padding: clamp(8px, 1.5vw, 14px) clamp(16px, 3vw, 28px);
+  border: 2px solid var(--theme-text);
+  background: rgba(0, 0, 0, 1);
+  color: white;
+  cursor: pointer;
+  flex: 0 0 auto;        
+  border-radius: 8px;
+  text-transform: uppercase;
+  transition: all 0.25s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;       /* never overflow parent */
+  gap: 8px;
+  text-decoration: none;
+  white-space: normal;  /* allow text to wrap */
+  text-align: center;
+
+
+}
+
+/* hover/focus effects */
+#sheetData .show-btn:hover,
+#sheetData .show-btn:focus {
+  background: rgba(var(--theme-text-rgb), 1);
+  color: white;
+  transform: scale(1.01);
+  box-shadow: 0 0 16px var(--theme-text);
+  text-decoration: underline;
+}
+
+/* container adjustments to prevent buttons from hitting edges */
+#sheetData {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+/* responsive scaling: shrink buttons proportionally on small screens */
+@media (max-width: 720px) {
+  #sheetData .show-btn {
+    font-size: clamp(0.8rem, 3vw, 1rem);
+    padding: clamp(6px, 2vw, 12px) clamp(12px, 4vw, 24px);
+  }
+}
+
+
+  @media (max-width: 1000px) {
+  .show-btn {
+    flex: 1 1 auto;
+    max-width: 100%;
+    padding: clamp(6px, 2vw, 12px) clamp(12px, 3vw, 20px);
+  }
+}
+
+  
+  
+  
+  /* When show-cards stack vertically */
+@media (max-width: 1000px) {
+  #sheetData .show-btn {
+    width: auto;                  /* let width shrink naturally */
+    max-width: 95%;               /* shrink a lot horizontally */
+    padding-left: 12px;           /* keep some horizontal padding */
+    padding-right: 12px;          /* keep some horizontal padding */
+    font-size: clamp(0.75rem, 2vw, 0.9rem); /* optional: shrink text a bit */
+  }
+}
+
+  
+  
+  
+  
+/* ---------------------------
+   Shows list layout & styling
+   --------------------------- */
+
+#sheetData {
+  width: 100%;
+  max-width: 1600px; /* make it wider than before */
+  margin: 10px auto;
+  padding: 0 20px;   /* breathing room on sides */
+  box-sizing: border-box;
+}
+
+/* card */
+.show-card {
+  width: 100%;
+  max-width: 1600px; 
+  margin: 0 0 30px 0;
+  padding: 26px 30px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  border: 1px solid #000; 
+  background-color: rgba(255,255,255,0.5); /* use background-color instead of background */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  box-shadow: 0 9px 24px rgba(0,0,0,0.06);
+  transition: transform .22s ease, box-shadow .22s ease, background-color 0.3s ease; /* add background-color */
+}
+
+/* hover */
+.show-card:hover {
+  transform: translateY(-6px) scale(1.01);
+  box-shadow: 0 18px 40px rgba(0,0,0,0.10);
+  background-color: rgba(255,255,255,1); /* smooth fade now works */
+}
+
+/* left columns container */
+.show-columns {
+  display: flex;
+  align-items: center;
+  gap: 32px;          /* spacing between columns */
+  flex: 1 1 auto;
+  min-width: 0;       /* allow children to shrink */
+  font-size: 25px;
+}
+
+/* individual columns */
+.show-date {
+  font-weight: 700;
+  min-width: 160px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.show-venue {
+  font-weight: 600;
+  min-width: 250px; /* reduced so it can shrink on smaller screens */
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.show-location {
+  color: #555;
+  min-width: 180px;  /* reduced too */
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+/* responsive: start squishing columns before stacking */
+@media (max-width: 1200px) {
+  .show-columns {
+    gap: 16px; /* bring columns closer */
+    font-size: 22px;
+  }
+  .show-venue { min-width: 220px; }
+  .show-location { min-width: 150px; }
+}
+
+@media (max-width: 1000px) {
+  .show-columns {
+    gap: 12px;
+    font-size: 20px;
+  }
+  .show-venue { min-width: 180px; }
+  .show-location { min-width: 120px; }
+}
+
+/* stack vertically on smaller screens (like current setup) */
+@media (max-width: 1000px) {
+  .show-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 10px;
+  }
+
+  .show-columns {
+    gap: 12px;
+    flex-direction: column;
+    align-items: flex-start;
+    font-size: 18px;
+  }
+
+  .show-date, .show-venue, .show-location {
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .show-btn {
+    width: 100%;
+    padding: 12px;
+    text-align: center;
+  }
+}
+  
+  
+  
+/* STYLE THE MONTH NAMES */
+#sheetData h2 {
+  font-size: 60px;          /* make it bigger */
+  font-weight: 800;         /* keep bold */
+  color: black;             /* text color */
+  text-shadow:
+    0 0 4px #fff,
+    0 0 8px #fff,
+    0 0 12px #fff,
+    0 0 20px #fff,
+    0 0 30px #fff;
+    text-decoration: underline;
+  text-decoration-thickness: 4px;   /* makes the underline thicker */
+  text-underline-offset: 4px;       /* distance from text */
+}
+}
+
+  
+  
+  
+  </style>
+
+
+
+
+
+
+</head>
+<body>
+
+<div id="overlay"></div>
+
+<header class="top-nav" role="banner">
+  <div class="nav-left" role="navigation" aria-label="Main navigation">
+    <div class="mobile-toggle" id="mobileToggle" role="button" tabindex="0" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open menu">
+      <div class="hamburger" aria-hidden="true">
+        <div class="bar top"></div>
+        <div class="bar mid"></div>
+        <div class="bar bot"></div>
+      </div>
+      <div class="label">MENU</div>
+    </div>
+    <div class="nav-buttons" id="navButtons">
+      <button class="nav-btn active" data-page="home">Home</button>
+      <button class="nav-btn" data-page="shows">Shows</button>
+      <button class="nav-btn" data-page="gallery">Gallery</button>
+      <button class="nav-btn" data-page="about">About</button>
+      <button class="nav-btn" data-page="contact">Contact</button>
+    </div>
+  </div>
+</header>
+
+<div class="mobile-menu" id="mobileMenu" aria-hidden="true">
+  <div class="menu-inner" role="menu" aria-label="Mobile navigation">
+    <button class="menu-item" data-page="home">Home</button>
+    <button class="menu-item" data-page="shows">Shows</button>
+    <button class="menu-item" data-page="gallery">Gallery</button>
+    <button class="menu-item" data-page="about">About</button>
+    <button class="menu-item" data-page="contact">Contact</button>
+  </div>
+  <div class="close-area" id="mobileClose" role="button" tabindex="0" aria-label="Close menu">
+    <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 6 L18 18 M6 18 L18 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <div class="close-label">Close</div>
+  </div>
+</div>
+
+<section id="home" class="page active">
+  <div class="hero">
+    <div class="ratio-box">
+      <div class="ratio-inner">
+        <div class="globe-hitbox"></div>
+        <img
+  class="globe-glow"
+  src="https://raw.githubusercontent.com/peterwinder18/Parachutes-Band-Images/refs/heads/main/parachutes%20CUSTOM%20GLOBE%20GLOW.png"
+  alt=""
+  aria-hidden="true"
+>
+        <img class="globe" src="https://raw.githubusercontent.com/peterwinder18/Parachutes-Band-Images/refs/heads/main/parachutes%20CUSTOM%20GLOBE%202%20CENTRED.png" alt="Parachutes Globe">
+        <div class="title">PARACHUTES</div>
+        <div class="subtitle1">A COLDPLAY TRIBUTE</div>
+      </div>
+    </div>
+    
+    
+    
+    
+
+
+    
+    
+    
+  </div>
+</section>
+
+<section id="shows" class="page" style="position: relative; overflow: hidden;">
+  
+<style>
+  #shows-bg {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    right: 0;
+    width: 70%;
+    height: 70%;
+    padding-top: 30%; /* keep aspect ratio */
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: right top;
+    filter: brightness(1.3);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  @media (max-width: 900px) {
+    #shows-bg {
+      width: 80%;
+      padding-top: 80%;
+      filter: brightness(1.2);
+      background-position: right top;
+    }
+  }
+
+  @media (max-width: 500px) {
+    #shows-bg {
+      width: 100%;
+      padding-top: 100%;
+      filter: brightness(1.1);
+      background-position: right top;
+    }
+  }
+  
+  
+  
+  
+  
+  
+  
+  
+  @keyframes glowBreath {
+  0% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0.3;
+  }
+}
+
+</style>
+
+
+  <div id="shows-bg"></div> <!-- Real div for glitch -->
+  <div id="sheetData" style="max-width:1100px; z-index: 1; margin:30px auto; padding:0 16px;">Loading shows...</div>
+  <h1>A RUSH OF BLOOD TO THE HEAD</h1>
+  <h1>A RUSH OF BLOOD TO THE HEAD</h1>
+  <h1>A RUSH OF BLOOD TO THE HEAD</h1>
+  <h1>A RUSH OF BLOOD TO THE HEAD</h1>
+  <h1>A RUSH OF BLOOD TO THE HEAD</h1>
+  <h1>A RUSH OF BLOOD TO THE HEAD</h1>
+  <h1>A RUSH OF BLOOD TO THE HEAD</h1>
+  <h1>A RUSH OF BLOOD TO THE HEAD</h1>
+  <h1>A RUSH OF BLOOD TO THE HEAD</h1>
+</section>
+
+<section id="gallery" class="page">
+  <h1>X &amp; Y</h1>
+</section>
+
+<section id="about" class="page">
+  <h1>VIVA LA VIDA</h1>
+</section>
+
+<section id="contact" class="page">
+  <h1>A HEAD FULL OF DREAMS</h1>
+</section>
+
+  
+  
+  
+  
+  
+<footer class="footer">
+  <div class="footer-socials" style="position: relative; display: flex; justify-content: center; gap: 10px;">
+    <!-- Left Heart -->
+    <svg class="footer-heart-left" viewBox="-15.41 0 126.74 126.74" width="40" height="40" style="position: absolute; left: -60px; top: -10px; transform: rotate(-15deg);" fill="currentColor">
+      <path d="M51.31,27.71c3.14-4.32,5.57-7.81,8.14-11.18,3.41-4.48,8.16-7.16,13.23-9.25A13.76,13.76,0,0,1,78.5,6.22c8.49.52,16.2,8,17.14,16.56,1.14,10.28-1.35,20-5.58,29.15A156.23,156.23,0,0,1,70.73,84.24c-6.9,8.67-14.2,17.12-18.87,27.35-1.77,3.89-3.5,7.8-5.28,11.68a5.53,5.53,0,0,1-9.68,1.09A13.66,13.66,0,0,1,35,120.52c-4.77-14.21-12.35-27.06-19.62-40-5.07-9-9.77-18.2-12.59-28.13C-.75,39.72-1.63,26.93,4.32,14.62a35.18,35.18,0,0,1,6.19-9.16A17.46,17.46,0,0,1,31.8,2.27c9,5.18,16.1,11.83,18.41,22.46A28.62,28.62,0,0,0,51.31,27.71ZM47.89,50.89c-.61-.76-1.68-1.52-2-2.51-1.31-4.67-3.16-9.37-3.4-14.12-.46-9.08-4.81-15.65-11.4-21.2-5.58-4.71-10.79-4-15.29,2C11.1,21.33,10,28.51,10.39,36.13c.46,9.64,3.68,18.52,8,26.95,6.1,12,12.57,23.76,19,35.52,1.45,2.64,2.07,5.9,5.69,8.77.67-1.22,1.14-2.25,1.76-3.18,4.46-6.62,8.9-13.26,13.43-19.83S67.79,71.45,72,64.67c5-8,9.38-16.4,11.76-25.61,1.13-4.4,2.51-9,2.27-13.44-.51-9.44-5.55-12.23-13.72-7A32.7,32.7,0,0,0,61.14,31.37c-2.6,5.07-5,10.27-7.12,15.55C52.87,49.79,51,50.86,47.89,50.89Z"/>
+    </svg>
+
+    <!-- Social Icons -->
+    <a href="#"><svg class="footer-icon" viewBox="0 0 30 30"><path d="M15,3C8.373,3,3,8.373,3,15c0,6.016,4.432,10.984,10.206,11.852V18.18h-2.969v-3.154h2.969v-2.099c0-3.475,1.693-5,4.581-5 c1.383,0,2.115,0.103,2.461,0.149v2.753h-1.97c-1.226,0-1.654,1.163-1.654,2.473v1.724h3.593L19.73,18.18h-3.106v8.697 C22.481,26.083,27,21.075,27,15C27,8.373,21.627,3,15,3z"/></svg></a>
+    <a href="#"><svg class="footer-icon" viewBox="0 0 30 30"><path d="M 9.9980469 3 C 6.1390469 3 3 6.1419531 3 10.001953 L 3 20.001953 C 3 23.860953 6.1419531 27 10.001953 27 L 20.001953 27 C 23.860953 27 27 23.858047 27 19.998047 L 27 9.9980469 C 27 6.1390469 23.858047 3 19.998047 3 L 9.9980469 3 z M 22 7 C 22.552 7 23 7.448 23 8 C 23 8.552 22.552 9 22 9 C 21.448 9 21 8.552 21 8 C 21 7.448 21.448 7 22 7 z M 15 9 C 18.309 9 21 11.691 21 15 C 21 18.309 18.309 21 15 21 C 11.691 21 9 18.309 9 15 C 9 11.691 11.691 9 15 9 z M 15 11 A 4 4 0 0 0 11 15 A 4 4 0 0 0 15 19 A 4 4 0 0 0 19 15 A 4 4 0 0 0 15 11 z"/></svg></a>
+    <a href="#"><svg class="footer-icon" viewBox="0 0 50 50"><path d="M 44.898438 14.5 C 44.5 12.300781 42.601563 10.699219 40.398438 10.199219 C 37.101563 9.5 31 9 24.398438 9 C 17.800781 9 11.601563 9.5 8.300781 10.199219 C 6.101563 10.699219 4.199219 12.199219 3.800781 14.5 C 3.398438 17 3 20.5 3 25 C 3 29.5 3.398438 33 3.898438 35.5 C 4.300781 37.699219 6.199219 39.300781 8.398438 39.800781 C 11.898438 40.5 17.898438 41 24.5 41 C 31.101563 41 37.101563 40.5 40.601563 39.800781 C 42.800781 39.300781 44.699219 37.800781 45.101563 35.5 C 45.5 33 46 29.398438 46.101563 25 C 45.898438 20.5 45.398438 17 44.898438 14.5 Z M 19 32 L 19 18 L 31.199219 25 Z"/></svg></a>
+
+    <!-- Right Heart -->
+    <svg class="footer-heart-right" viewBox="-15.41 0 126.74 126.74" width="30" height="30" style="position: absolute; right: -50px; top: -5px; transform: rotate(15deg);" fill="currentColor">
+      <path d="M51.31,27.71c3.14-4.32,5.57-7.81,8.14-11.18,3.41-4.48,8.16-7.16,13.23-9.25A13.76,13.76,0,0,1,78.5,6.22c8.49.52,16.2,8,17.14,16.56,1.14,10.28-1.35,20-5.58,29.15A156.23,156.23,0,0,1,70.73,84.24c-6.9,8.67-14.2,17.12-18.87,27.35-1.77,3.89-3.5,7.8-5.28,11.68a5.53,5.53,0,0,1-9.68,1.09A13.66,13.66,0,0,1,35,120.52c-4.77-14.21-12.35-27.06-19.62-40-5.07-9-9.77-18.2-12.59-28.13C-.75,39.72-1.63,26.93,4.32,14.62a35.18,35.18,0,0,1,6.19-9.16A17.46,17.46,0,0,1,31.8,2.27c9,5.18,16.1,11.83,18.41,22.46A28.62,28.62,0,0,0,51.31,27.71ZM47.89,50.89c-.61-.76-1.68-1.52-2-2.51-1.31-4.67-3.16-9.37-3.4-14.12-.46-9.08-4.81-15.65-11.4-21.2-5.58-4.71-10.79-4-15.29,2C11.1,21.33,10,28.51,10.39,36.13c.46,9.64,3.68,18.52,8,26.95,6.1,12,12.57,23.76,19,35.52,1.45,2.64,2.07,5.9,5.69,8.77.67-1.22,1.14-2.25,1.76-3.18,4.46-6.62,8.9-13.26,13.43-19.83S67.79,71.45,72,64.67c5-8,9.38-16.4,11.76-25.61,1.13-4.4,2.51-9,2.27-13.44-.51-9.44-5.55-12.23-13.72-7A32.7,32.7,0,0,0,61.14,31.37c-2.6,5.07-5,10.27-7.12,15.55C52.87,49.79,51,50.86,47.89,50.89Z"/>
+    </svg>
+  </div>
+  <div class="footer-text">© 2026 Parachutes – A Tribute to Coldplay</div>
+</footer>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script>
+// THEMES
+const THEMES = {
+  home:   { bg: '#000000', text: '#e5b527' },
+  shows:  { bg: '#ffffff', text: '#000000' },
+  gallery:{ bg: '#001133', text: '#00c878' },
+  about:  { bg: '#d8c7a1', text: '#ffffff' },
+  contact:{ bg: 'linear-gradient(180deg,#050016,#2b0a3a)', text: '#ffd1ff' }
+};
+
+const overlay = document.getElementById('overlay');
+const navButtonsContainer = document.getElementById('navButtons');
+const navBtns = [...document.querySelectorAll('.nav-btn')];
+const pages = [...document.querySelectorAll('.page')];
+
+const mobileToggle = document.getElementById('mobileToggle');
+const mobileMenu = document.getElementById('mobileMenu');
+const mobileMenuItems = [...document.querySelectorAll('.mobile-menu .menu-item')];
+const mobileClose = document.getElementById('mobileClose');
+
+const footerText = document.querySelector('.footer-text');
+const footerIcons = [...document.querySelectorAll('.footer-icon')];
+
+let busy = false;
+const FADE_MS = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--fade-duration')) || 600;
+
+function fadeIn(ms = FADE_MS){
+  return new Promise(resolve => {
+    overlay.classList.add('visible');
+    setTimeout(resolve, ms);
+  });
+}
+function fadeOut(ms = FADE_MS){
+  return new Promise(resolve => {
+    overlay.classList.remove('visible');
+    setTimeout(resolve, ms);
+  });
+}
+
+function applyTheme(name){
+  const t = THEMES[name];
+  document.documentElement.style.setProperty('--theme-bg', t.bg);
+  document.documentElement.style.setProperty('--theme-text', t.text);
+
+  document.body.style.background = t.bg;
+  document.body.style.color = t.text;
+
+  navBtns.forEach(b => (b.style.color = t.text));
+
+  if (footerText) footerText.style.color = t.text;
+  footerIcons.forEach(i => (i.style.fill = t.text));
+
+  if (mobileMenu){
+    mobileMenu.style.background = t.bg;
+    mobileMenu.style.color = t.text;
+  }
+}
+
+function showPage(id){
+  pages.forEach(p => p.classList.toggle('active', p.id === id));
+}
+
+async function goTo(id){
+  if(busy) return;
+  busy = true;
+
+  navBtns.forEach(b => b.classList.toggle('active', b.dataset.page === id));
+  mobileMenuItems.forEach(mi => mi.classList.toggle('active', mi.dataset.page === id));
+
+  await fadeIn(FADE_MS);
+
+  if(mobileMenu.classList.contains('open')){
+    closeMobileMenu(true);
+  }
+
+  showPage(id);
+  applyTheme(id);
+
+  await new Promise(r=>setTimeout(r,40));
+  await fadeOut(FADE_MS);
+
+  busy = false;
+}
+
+navBtns.forEach(btn => {
+  btn.addEventListener('click', () => goTo(btn.dataset.page));
+});
+
+function openMobileMenu(){
+  if(mobileMenu.classList.contains('open') || busy) return; // prevent ghost triggers
+
+  busy = true;
+  mobileToggle.classList.add('open');
+  mobileMenu.classList.add('open');
+  mobileMenu.setAttribute('aria-hidden','false');
+  mobileToggle.setAttribute('aria-expanded','true');
+  document.body.classList.add('menu-open');
+
+  // immediately apply current page theme to menu
+  const active = document.querySelector('.nav-btn.active');
+  const page = active ? active.dataset.page : 'home';
+  const t = THEMES[page];
+  mobileMenu.style.background = t.bg;
+  mobileMenu.style.color = t.text;
+
+  setTimeout(()=>{ busy=false; }, 380); // unlock after menu animation
+}
+
+function closeMobileMenu(skipAnimation = false){
+  if(busy && !skipAnimation) return;
+  mobileToggle.classList.remove('open');
+  mobileToggle.setAttribute('aria-expanded','false');
+
+  if(skipAnimation){
+    mobileMenu.classList.remove('open');
+    mobileMenu.setAttribute('aria-hidden','true');
+    document.body.classList.remove('menu-open');
+  } else {
+    mobileMenu.classList.remove('open');
+    setTimeout(() => {
+      mobileMenu.setAttribute('aria-hidden','true');
+      document.body.classList.remove('menu-open');
+    }, 380);
+  }
+}
+
+mobileToggle.addEventListener('click', () => {
+  mobileMenu.classList.contains('open') ? closeMobileMenu() : openMobileMenu();
+});
+
+mobileMenuItems.forEach(item => {
+  item.addEventListener('click', async () => {
+    if(busy) return;
+    busy = true;
+
+    const target = item.dataset.page;
+
+    await fadeIn(FADE_MS);
+    closeMobileMenu(true);
+
+    showPage(target);
+    applyTheme(target);
+
+    await new Promise(r=>setTimeout(r,40));
+    await fadeOut(FADE_MS);
+
+    navBtns.forEach(b => b.classList.toggle('active', b.dataset.page === target));
+    busy = false;
+  });
+});
+
+let resizeTimeout = null;
+
+function checkNavOverflow(){
+  document.body.classList.remove('mobile-mode');
+
+  if (window.matchMedia("(orientation: portrait)").matches){
+    document.body.classList.add('mobile-mode');
+    return;
+  }
+
+  const clone = navButtonsContainer.cloneNode(true);
+  clone.style.position = "absolute";
+  clone.style.visibility = "hidden";
+  clone.style.whiteSpace = "nowrap";
+  clone.style.width = "auto";
+  clone.style.display = "inline-flex";
+  clone.style.gap = "40px";
+  document.body.appendChild(clone);
+
+  const scrollW = clone.scrollWidth;
+  const availableW = navButtonsContainer.parentElement.clientWidth - 40;
+
+  document.body.classList.toggle("mobile-mode", scrollW > availableW);
+
+  clone.remove();
+
+  if(!document.body.classList.contains('mobile-mode')){
+    closeMobileMenu(true);
+  }
+}
+
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(checkNavOverflow, 120);
+});
+window.addEventListener('orientationchange', () => setTimeout(checkNavOverflow, 150));
+window.addEventListener('load', () => setTimeout(checkNavOverflow, 120));
+
+if(document.fonts && document.fonts.ready){
+  document.fonts.ready.then(() => checkNavOverflow());
+}
+
+(function init(){
+  applyTheme('home');
+  overlay.classList.remove('visible');
+  navBtns.forEach(b => b.classList.toggle('active', b.dataset.page === 'home'));
+})();
+  
+  
+  
+  // REMOVE FOCUS AFTER CLICK (prevents stuck hover/glow)
+const allNavClickables = [
+  ...document.querySelectorAll('.nav-btn, .mobile-toggle, .mobile-menu .menu-item')
+];
+
+allNavClickables.forEach(btn => {
+  btn.addEventListener('click', () => {
+    btn.blur(); // remove focus so hover/glow resets
+  });
+});
+
+  
+  
+  
+  // Dynamically update --theme-text-rgb to match current --theme-text
+function updateThemeTextRGB() {
+  const root = document.documentElement;
+  const color = getComputedStyle(root).getPropertyValue('--theme-text').trim();
+  if (!color) return;
+
+  let r=0,g=0,b=0;
+  if(color.startsWith('#')) {
+    let hex = color.slice(1);
+    if(hex.length === 3) hex = hex.split('').map(h=>h+h).join('');
+    r = parseInt(hex.substr(0,2),16);
+    g = parseInt(hex.substr(2,2),16);
+    b = parseInt(hex.substr(4,2),16);
+  } else if(color.startsWith('rgb')) {
+    const nums = color.match(/\d+/g);
+    [r,g,b] = nums.map(Number);
+  }
+  root.style.setProperty('--theme-text-rgb', `${r}, ${g}, ${b}`);
+}
+
+// Run initially and on theme changes
+updateThemeTextRGB();
+const observer = new MutationObserver(updateThemeTextRGB);
+observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+  
+  
+  
+  
+  // Convert hex to RGB
+function hexToRgb(hex) {
+  hex = hex.replace('#','');
+  if(hex.length === 3){
+    hex = hex.split('').map(h => h+h).join('');
+  }
+  const bigint = parseInt(hex, 16);
+  const r = (bigint >> 16) & 255;
+  const g = (bigint >> 8) & 255;
+  const b = bigint & 255;
+  return `${r}, ${g}, ${b}`;
+}
+
+// Whenever you apply a theme:
+function applyTheme(name){
+  const t = THEMES[name];
+  document.documentElement.style.setProperty('--theme-bg', t.bg);
+  document.documentElement.style.setProperty('--theme-text', t.text);
+  document.documentElement.style.setProperty('--theme-text-rgb', hexToRgb(t.text));
+  document.documentElement.style.setProperty('--theme-bg-rgb', hexToRgb(t.bg));
+}
+
+
+  
+
+  
+  
+  
+  (() => {
+  const leftHeart = document.querySelector('.footer-heart-left');
+  const rightHeart = document.querySelector('.footer-heart-right');
+
+  if (!leftHeart || !rightHeart) return;
+
+  // Left heart moves left (-X)
+  const leftPositions = [
+    {x:-60, y:-10, rot:-15},
+    {x:-58, y:-8, rot:-10},
+    {x:-62, y:-12, rot:-20},
+    {x:-59, y:-11, rot:-12},
+  ];
+
+  // Right heart moves right (+X)
+  const rightPositions = [
+    {x:50, y:-5, rot:15},
+    {x:48, y:-6, rot:10},
+    {x:52, y:-4, rot:20},
+    {x:51, y:-3, rot:18},
+  ];
+
+  function pickRandom(arr){
+    return arr[Math.floor(Math.random()*arr.length)];
+  }
+
+  function setHeartLeft(heart, pos){
+    heart.style.position = 'absolute';
+    heart.style.top = '0';
+    heart.style.left = '0';
+    heart.style.right = 'auto';
+    heart.style.transform = `translate(${pos.x}px, ${pos.y}px) rotate(${pos.rot}deg)`;
+  }
+
+  function setHeartRight(heart, pos){
+    heart.style.position = 'absolute';
+    heart.style.top = '0';
+    heart.style.right = '0';
+    heart.style.left = 'auto';
+    heart.style.transform = `translate(${pos.x}px, ${pos.y}px) rotate(${pos.rot}deg)`;
+  }
+
+  // Set initial positions immediately to avoid jump
+  setHeartLeft(leftHeart, pickRandom(leftPositions));
+  setHeartRight(rightHeart, pickRandom(rightPositions));
+
+  // Intermittent movement
+  setInterval(() => setHeartLeft(leftHeart, pickRandom(leftPositions)), 400);
+  setInterval(() => setHeartRight(rightHeart, pickRandom(rightPositions)), 420);
+})();
+  
+  
+  
+  
+  
+  
+  
+  
+
+// ===============================
+// JSONP callback
+// ===============================
+function showData(data){
+  const container = document.getElementById('sheetData');
+  container.innerHTML = '';
+
+  if(!data.length){
+    container.innerHTML = '<div>No shows yet.</div>';
+    return;
+  }
+
+  const monthNames = [
+    "January","February","March","April","May","June",
+    "July","August","September","October","November","December"
+  ];
+
+  const parsed = data.map(row => {
+    let d = new Date(row.date);
+    return { ...row, parsedDate: d };
+  });
+
+  parsed.sort((a, b) => a.parsedDate - b.parsedDate);
+
+  const groups = {};
+
+  parsed.forEach(row => {
+    let d = row.parsedDate;
+    if (isNaN(d)) {
+      if (!groups["Other Dates"]) groups["Other Dates"] = [];
+      groups["Other Dates"].push(row);
+      return;
+    }
+    let month = monthNames[d.getMonth()] + " " + d.getFullYear();
+    if (!groups[month]) groups[month] = [];
+    groups[month].push(row);
+  });
+
+function formatDate(dateStr){
+  const d = new Date(dateStr);
+  if(isNaN(d)) return dateStr;
+
+  const day = d.getDate();
+
+  function getOrdinal(n){
+    if (n >= 11 && n <= 13) return n + "th";
+    switch (n % 10){
+      case 1: return n + "st";
+      case 2: return n + "nd";
+      case 3: return n + "rd";
+      default: return n + "th";
+    }
+  }
+
+  const month = d.toLocaleString('en-GB', { month: 'short' });
+  const year = d.getFullYear();
+
+  return `${getOrdinal(day)} ${month} ${year}`;
+}
+
+
+  // ===============================
+  // RENDER MONTH GROUPS
+  // ===============================
+  Object.keys(groups).forEach(monthLabel => {
+
+    const heading = document.createElement('h2');
+    heading.textContent = monthLabel;
+    heading.style.cssText = `
+      font-size: 46px;
+      margin: 60px 0 30px 0;
+      font-weight: 800;
+      text-align:left;
+    `;
+    container.appendChild(heading);
+
+    groups[monthLabel].forEach(row => {
+      const formattedDate = formatDate(row.date);
+      const venue = row.venue || "";
+      const location = row.location || "";
+      const link = row.link || "#";
+      const buttonText = row.buttontext || "Tickets";
+
+      // CREATE CARD (no inline styles that conflict)
+      const card = document.createElement('div');
+      card.className = 'show-card';
+
+      // LEFT COLUMNS (date, venue, location)
+      const left = document.createElement('div');
+      left.className = 'show-columns';
+
+      const dateDiv = document.createElement('div');
+      dateDiv.className = 'show-date';
+      dateDiv.textContent = formattedDate;
+
+      const venueDiv = document.createElement('div');
+      venueDiv.className = 'show-venue';
+      venueDiv.textContent = venue;
+
+      const locationDiv = document.createElement('div');
+      locationDiv.className = 'show-location';
+      locationDiv.textContent = location;
+
+      left.appendChild(dateDiv);
+      left.appendChild(venueDiv);
+      left.appendChild(locationDiv);
+
+      // BUTTON (no inline styling)
+      const btn = document.createElement('a');
+      btn.href = link;
+      btn.target = '_blank';
+      btn.rel = 'noopener noreferrer';
+      btn.className = 'show-btn';
+      btn.textContent = buttonText;
+
+      // Append
+      card.appendChild(left);
+      card.appendChild(btn);
+      container.appendChild(card);
+
+    });
+
+  });
+}
+
+// ===============================
+// Inject JSONP
+// ===============================
+const script = document.createElement('script');
+script.src = 'https://script.google.com/macros/s/AKfycbxVMUcjTvYXkOkeD_tz-pIBYgf-O0QqGg7Px1s9Ddy6xZW_N20BEdqDgwBCgVpD_Q/exec?callback=showData';
+document.body.appendChild(script);
+
+// ===============================
+// RESPONSIVE SHRINKING FOR MOBILE
+// ===============================
+const style = document.createElement('style');
+style.textContent = `
+@media (max-width: 600px) {
+  h2 {
+    font-size: 32px !important;
+    margin: 40px 0 20px 0 !important;
+  }
+
+  #sheetData div {
+    transform: scale(1) !important;
+  }
+
+  #sheetData > div {
+    padding: 22px 24px !important;
+    gap: 20px !important;
+  }
+
+  #sheetData > div > div {
+    font-size: 18px !important;
+  }
+
+  #sheetData a {
+    font-size: 15px !important;
+    padding: 10px 16px !important;
+    border-width: 2px !important;
+  }
+}
+`;
+document.head.appendChild(style);
+  
+  
+  
+  
+  
+  
+  // Frames with manually adjustable opacity
+  const frames = [
+    { url: 'https://raw.githubusercontent.com/peterwinder18/Parachutes-Band-Images/refs/heads/main/AROB%20Anim%201.webp', opacity: 0.2 },
+    { url: 'https://raw.githubusercontent.com/peterwinder18/Parachutes-Band-Images/refs/heads/main/AROB%20Anim%202.webp', opacity: 0.23 },
+    { url: 'https://raw.githubusercontent.com/peterwinder18/Parachutes-Band-Images/refs/heads/main/AROB%20Anim%203.webp', opacity: 0.26 },
+    { url: 'https://raw.githubusercontent.com/peterwinder18/Parachutes-Band-Images/refs/heads/main/AROB%20Anim%204.webp', opacity: 0.23 },
+    { url: 'https://raw.githubusercontent.com/peterwinder18/Parachutes-Band-Images/refs/heads/main/AROB%20Anim%205.webp', opacity: 0.24 }
+  ];
+
+  const bgDiv = document.getElementById('shows-bg');
+
+  function glitchStep() {
+    // prioritize first frame, randomize the rest
+    const index = Math.random() < 0.6 ? 0 : Math.floor(Math.random() * (frames.length - 1)) + 1;
+
+    // set the frame image and opacity
+    bgDiv.style.backgroundImage = `url('${frames[index].url}')`;
+    bgDiv.style.opacity = frames[index].opacity;
+
+    // random delay 30–150ms
+    const delay = 30 + Math.random() * 120;
+    setTimeout(glitchStep, delay);
+  }
+
+  // stable snap-back every 7s
+  setInterval(() => {
+    bgDiv.style.backgroundImage = `url('${frames[0].url}')`;
+    bgDiv.style.opacity = frames[0].opacity;
+  }, 7000);
+
+  glitchStep(); // start glitching
+  
+  
+  
+  
+  btn.classList.add("show-btn");
+
+  
+
+  
+  
+  
+  </script>
+
+</body>
+</html>
